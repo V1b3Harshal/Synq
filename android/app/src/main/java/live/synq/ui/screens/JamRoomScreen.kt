@@ -30,6 +30,15 @@ fun JamRoomScreen(
     onSkipClicked: () -> Unit,
     onLeaveClicked: () -> Unit
 ) {
+    var showQrDialog by remember { mutableStateOf(false) }
+
+    if (showQrDialog) {
+        live.synq.ui.components.JamRoomQrDialog(
+            roomCode = roomCode,
+            onDismissRequest = { showQrDialog = false }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -51,6 +60,9 @@ fun JamRoomScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showQrDialog = true }) {
+                        Icon(Icons.Default.QrCode, contentDescription = "Show QR Code")
+                    }
                     IconButton(onClick = onLeaveClicked) {
                         Icon(Icons.Default.ExitToApp, contentDescription = "Leave Jam")
                     }
