@@ -78,7 +78,26 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // Dynamic Stream Resolver Callback
-                    val playTrack: (SduiTrack) -> Unit = { track ->
+                    var playTrack: (SduiTrack) -> Unit = {}
+                    val skipNext: () -> Unit = {
+                        val currentIndex = playbackQueue.indexOfFirst { it.id == currentTrack?.id }
+                        if (currentIndex != -1 && currentIndex + 1 < playbackQueue.size) {
+                            playTrack(playbackQueue[currentIndex + 1])
+                        } else if (playbackQueue.isNotEmpty()) {
+                            playTrack(playbackQueue[0])
+                        }
+                    }
+
+                    val skipPrev: () -> Unit = {
+                        val currentIndex = playbackQueue.indexOfFirst { it.id == currentTrack?.id }
+                        if (currentIndex > 0) {
+                            playTrack(playbackQueue[currentIndex - 1])
+                        } else if (playbackQueue.isNotEmpty()) {
+                            playTrack(playbackQueue.last())
+                        }
+                    }
+
+                    playTrack = { track ->
                         currentTrack = track
                         lifecycleScope.launch {
                             val streamRes = SynqEdgeApi.resolveStream(
@@ -253,7 +272,7 @@ class MainActivity : ComponentActivity() {
                                     progressFraction = if (durationMs > 0) playbackPositionMs.toFloat() / durationMs else 0f,
                                     isJamConnected = isJamConnected,
                                     onPlayPauseClick = { SynqAudioController.togglePlayPause() },
-                                    onSkipNextClick = {},
+                                    onSkipNextClick = skipNext,
                                     onClick = { showFullPlayer = true },
                                     modifier = Modifier.align(Alignment.BottomCenter)
                                 )
@@ -272,8 +291,8 @@ class MainActivity : ComponentActivity() {
                             queue = playbackQueue,
                             onPlayPause = { SynqAudioController.togglePlayPause() },
                             onSeek = { seekMs -> SynqAudioController.seekTo(seekMs) },
-                            onSkipNext = {},
-                            onSkipPrev = {},
+                            onSkipNext = skipNext,
+                            onSkipPrev = skipPrev,
                             onDismiss = { showFullPlayer = false },
                             onSelectQueueTrack = playTrack
                         )
