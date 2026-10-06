@@ -1,6 +1,9 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { JamRoomDurableObject } from './JamRoomDurableObject';
+import { InnerTubeResolver } from './resolvers/InnerTubeResolver';
+import { HighFidelityResolver } from './resolvers/HighFidelityResolver';
+import { GoogleAuthVerifier } from './auth/GoogleAuthVerifier';
 
 export { JamRoomDurableObject };
 
@@ -62,24 +65,73 @@ app.get('/api/v1/rooms/:code/ws', async (c) => {
   return stub.fetch(new Request(url.toString(), c.req.raw));
 });
 
+// Search Catalog (InnerTube)
+app.get('/api/v1/search', async (c) => {
+  const query = c.req.query('q');
+  if (!query) return c.json({ tracks: [] });
+
+  const tracks = await InnerTubeResolver.search(query);
+  return c.json({ tracks });
+});
+
+// Algorithmic Radio / Recommendations for a Track
+app.get('/api/v1/radio/:trackId', async (c) => {
+  const trackId = c.req.param('trackId');
+  const tracks = await InnerTubeResolver.getRadioAutomix(trackId);
+  return c.json({ tracks });
+});
+
 // Hybrid Audio Stream Resolver (Tier 1: 320k / Tier 2: YouTube Fallback)
 app.get('/api/v1/stream/resolve', async (c) => {
   const trackId = c.req.query('id');
-  const title = c.req.query('title');
-  const artist = c.req.query('artist');
+  const title = c.req.query('title') || '';
+  const artist = c.req.query('artist') || '';
 
   if (!trackId) {
     return c.json({ error: 'Missing trackId' }, 400);
   }
 
-  // Resolver responds with Tier metadata and direct CDN stream URL
+  // Tier 1: Attempt 320 kbps High-Fidelity Match if title and artist are supplied
+  if (title && artist) {
+    const hifiMatch = await HighFidelityResolver.resolveMatch(title, artist);
+    if (hifiMatch) {
+      return c.json({
+        trackId,
+        tier: 'TIER_1_320K',
+        ...hifiMatch,
+      });
+    }
+  }
+
+  // Tier 2: YouTube InnerTube Opus Fallback
+  const ytMatch = await InnerTubeResolver.resolveAudioStream(trackId);
+  if (ytMatch) {
+    return c.json({
+      trackId,
+      tier: 'TIER_2_OPUS_160K',
+      ...ytMatch,
+    });
+  }
+
+  return c.json({ error: 'Audio stream resolution failed' }, 404);
+});
+
+// One-Tap Google Auth Verification
+app.post('/api/v1/auth/google', async (c) => {
+  const body = await c.req.json() as { idToken?: string };
+  if (!body.idToken) {
+    return c.json({ error: 'Missing idToken' }, 400);
+  }
+
+  const user = await GoogleAuthVerifier.verifyIdToken(body.idToken);
+  if (!user) {
+    return c.json({ error: 'Invalid Google idToken' }, 401);
+  }
+
   return c.json({
-    trackId,
-    resolvedTier: 'TIER_1_320K',
-    format: 'AAC_320KBPS',
-    // In production, decrypted JioSaavn or InnerTube stream URL is returned here
-    streamUrl: `https://edge-stream.synq.live/v1/audio/${trackId}`,
-    expiresAt: Date.now() + 3600000,
+    status: 'authenticated',
+    user,
+    sessionToken: crypto.randomUUID(),
   });
 });
 
