@@ -8,6 +8,7 @@ node_modules/
 dist/
 .wrangler/
 .pnpm-store/
+.npm-cache/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
