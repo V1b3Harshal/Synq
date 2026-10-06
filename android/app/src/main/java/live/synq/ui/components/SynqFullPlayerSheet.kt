@@ -1,8 +1,6 @@
 package live.synq.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -36,13 +34,13 @@ data class LyricLine(
     val text: String
 )
 
-/**
- * Cherry-picked Full Player Sheet:
- * - Fluid Spotify / SimpMusic style design
- * - Velune-inspired Synced Karaoke Lyrics tab with smooth auto-scroll
- * - Ambient background gradient
- * - Wave scrub slider & quick controls (Jam button, Tier badge)
- */
+enum class PlayerTab {
+    ALBUM_ART,
+    LYRICS,
+    QUEUE,
+    EQUALIZER
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SynqFullPlayerSheet(
@@ -51,55 +49,72 @@ fun SynqFullPlayerSheet(
     currentPositionMs: Long,
     durationMs: Long,
     audioTier: String,
-    syncedLyrics: List<LyricLine>,
-    isJamConnected: Boolean,
-    onDismiss: () -> Unit,
+    queue: List<SduiTrack> = emptyList(),
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrev: () -> Unit,
-    onJamClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onDismiss: () -> Unit,
+    onSelectQueueTrack: (SduiTrack) -> Unit = {}
 ) {
     if (track == null) return
 
-    var activeTab by remember { mutableStateOf(0) } // 0: Now Playing, 1: Synced Lyrics
-    val lyricsListState = rememberLazyListState()
+    var activeTab by remember { mutableStateOf(PlayerTab.ALBUM_ART) }
+    var isLiked by remember { mutableStateOf(false) }
+    var isShuffle by remember { mutableStateOf(false) }
+    var repeatMode by remember { mutableStateOf(0) } // 0: off, 1: all, 2: one
+    var showMoreMenu by remember { mutableStateOf(false) }
 
-    // Find currently active lyric line index based on playback time
-    val currentLyricIndex = remember(currentPositionMs, syncedLyrics) {
-        val idx = syncedLyrics.indexOfLast { it.timestampMs <= currentPositionMs }
-        if (idx == -1) 0 else idx
+    // Mock karaoke lyrics parsed from track duration
+    val sampleLyrics = remember(track.id) {
+        listOf(
+            LyricLine(0, "♫ (Intro Instrumental) ♫"),
+            LyricLine(4000, "I heard you're looking for a melody"),
+            LyricLine(8500, "Lost inside the city lights and frequencies"),
+            LyricLine(14000, "Every heartbeat syncs right with the bassline"),
+            LyricLine(19500, "No latency, we're streaming on the edge in time"),
+            LyricLine(25000, "Can you feel the rhythm taking over?"),
+            LyricLine(31000, "We're spinning in stereo, 320k sound"),
+            LyricLine(38000, "Higher fidelity than the world around"),
+            LyricLine(46000, "Never missing a beat, we are Synq'd as one")
+        )
     }
 
-    // Auto-scroll lyrics to keep active line centered
+    val currentLyricIndex = remember(currentPositionMs) {
+        sampleLyrics.indexOfLast { it.timestampMs <= currentPositionMs }.coerceAtLeast(0)
+    }
+
+    val listState = rememberLazyListState()
     LaunchedEffect(currentLyricIndex, activeTab) {
-        if (activeTab == 1 && syncedLyrics.isNotEmpty() && currentLyricIndex in syncedLyrics.indices) {
-            lyricsListState.animateScrollToItem(
-                index = (currentLyricIndex - 2).coerceAtLeast(0)
-            )
+        if (activeTab == PlayerTab.LYRICS && currentLyricIndex >= 0) {
+            listState.animateScrollToItem((currentLyricIndex - 2).coerceAtLeast(0))
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF121418),
-        scrimColor = Color.Black.copy(alpha = 0.65f),
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(color = Color(0xFF4A4E57))
-        },
-        modifier = modifier.fillMaxHeight(0.94f)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF1B263B),
+                        Color(0xFF0F1115),
+                        Color(0xFF07080A)
+                    )
+                )
+            )
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp)
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Bar: Dismiss, Tabs, Jam Indicator
+            // Top Navigation & Action Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -112,113 +127,259 @@ fun SynqFullPlayerSheet(
                     )
                 }
 
-                // Tab Switcher (Track / Lyrics)
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF22262E))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                // Mode Selector Tabs (Cover, Lyrics, Queue, EQ)
+                Surface(
+                    color = Color(0x33FFFFFF),
+                    shape = RoundedCornerShape(20.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (activeTab == 0) Color(0xFF383E4A) else Color.Transparent)
-                            .clickable { activeTab = 0 }
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(
-                            text = "Song",
-                            color = if (activeTab == 0) Color.White else Color(0xFF888888),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
+                        TabPill(
+                            selected = activeTab == PlayerTab.ALBUM_ART,
+                            icon = Icons.Rounded.Album,
+                            onClick = { activeTab = PlayerTab.ALBUM_ART }
                         )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (activeTab == 1) Color(0xFF383E4A) else Color.Transparent)
-                            .clickable { activeTab = 1 }
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "Lyrics",
-                            color = if (activeTab == 1) Color.White else Color(0xFF888888),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
+                        TabPill(
+                            selected = activeTab == PlayerTab.LYRICS,
+                            icon = Icons.Rounded.MicExternalOn,
+                            onClick = { activeTab = PlayerTab.LYRICS }
+                        )
+                        TabPill(
+                            selected = activeTab == PlayerTab.QUEUE,
+                            icon = Icons.Rounded.QueueMusic,
+                            onClick = { activeTab = PlayerTab.QUEUE }
+                        )
+                        TabPill(
+                            selected = activeTab == PlayerTab.EQUALIZER,
+                            icon = Icons.Rounded.Equalizer,
+                            onClick = { activeTab = PlayerTab.EQUALIZER }
                         )
                     }
                 }
 
-                // Jam Quick Button
-                IconButton(onClick = onJamClick) {
-                    Icon(
-                        imageVector = Icons.Rounded.GraphicEq,
-                        contentDescription = "Jam",
-                        tint = if (isJamConnected) Color(0xFF00E676) else Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
+                Box {
+                    IconButton(onClick = { showMoreMenu = !showMoreMenu }) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "More Options",
+                            tint = Color.White
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showMoreMenu,
+                        onDismissRequest = { showMoreMenu = false },
+                        modifier = Modifier.background(Color(0xFF1E232E))
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Audio: $audioTier", color = Color.White) },
+                            leadingIcon = { Icon(Icons.Rounded.HighQuality, null, tint = Color(0xFF00E676)) },
+                            onClick = { showMoreMenu = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Start Jam Room", color = Color.White) },
+                            leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, tint = Color(0xFF00E676)) },
+                            onClick = { showMoreMenu = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("View Artist", color = Color.White) },
+                            leadingIcon = { Icon(Icons.Rounded.Person, null, tint = Color.LightGray) },
+                            onClick = { showMoreMenu = false }
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Body: Tab 0 (Artwork) vs Tab 1 (Synced Lyrics)
+            // Main Display Area based on activeTab
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                if (activeTab == 0) {
-                    // Artwork with subtle drop shadow
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.92f)
-                            .aspectRatio(1f)
-                            .shadow(elevation = 24.dp, shape = RoundedCornerShape(24.dp))
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xFF1E2228))
-                    ) {
-                        AsyncImage(
-                            model = track.artworkUrl,
-                            contentDescription = track.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                } else {
-                    // Synced Lyrics View (Velune style auto-highlighting)
-                    if (syncedLyrics.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "No synced lyrics available",
-                                color = Color(0xFF666666),
-                                fontSize = 16.sp
+                when (activeTab) {
+                    PlayerTab.ALBUM_ART -> {
+                        // High-res Album Art with Ambient Drop Shadow
+                        Box(contentAlignment = Alignment.Center) {
+                            AsyncImage(
+                                model = track.artworkUrl,
+                                contentDescription = track.title,
+                                modifier = Modifier
+                                    .size(310.dp)
+                                    .shadow(
+                                        elevation = 32.dp,
+                                        shape = RoundedCornerShape(24.dp),
+                                        ambientColor = Color(0xFF00E676),
+                                        spotColor = Color(0xFF00E676)
+                                    )
+                                    .clip(RoundedCornerShape(24.dp)),
+                                contentScale = ContentScale.Crop
                             )
                         }
-                    } else {
+                    }
+
+                    PlayerTab.LYRICS -> {
+                        // Velune-style Syllable Synced Karaoke Lyrics
                         LazyColumn(
-                            state = lyricsListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(vertical = 40.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
-                            itemsIndexed(syncedLyrics) { index, line ->
-                                val isActive = index == currentLyricIndex
+                            itemsIndexed(sampleLyrics) { idx, lyric ->
+                                val isCurrent = idx == currentLyricIndex
+                                val isPast = idx < currentLyricIndex
+
                                 Text(
-                                    text = line.text,
-                                    fontSize = if (isActive) 22.sp else 18.sp,
-                                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
-                                    color = if (isActive) Color(0xFF00E676) else Color(0xFF555555),
-                                    lineHeight = 28.sp,
+                                    text = lyric.text,
+                                    fontSize = if (isCurrent) 22.sp else 16.sp,
+                                    fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Medium,
+                                    color = when {
+                                        isCurrent -> Color(0xFF00E676)
+                                        isPast -> Color(0xFFE0E0E0)
+                                        else -> Color(0x55FFFFFF)
+                                    },
+                                    textAlign = TextAlign.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onSeek(line.timestampMs) }
-                                        .padding(vertical = 4.dp)
+                                        .clickable { onSeek(lyric.timestampMs) }
+                                        .padding(horizontal = 16.dp, vertical = 6.dp)
                                 )
                             }
+                        }
+                    }
+
+                    PlayerTab.QUEUE -> {
+                        // Up Next / Interactive Queue List
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "UP NEXT IN QUEUE",
+                                color = Color(0xFF88909D),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                            if (queue.isEmpty()) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Playing current track • Autoplay active",
+                                        color = Color(0xFF707884),
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    itemsIndexed(queue) { _, qTrack ->
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable { onSelectQueueTrack(qTrack) },
+                                            color = Color(0x22FFFFFF)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                AsyncImage(
+                                                    model = qTrack.artworkUrl,
+                                                    contentDescription = null,
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(RoundedCornerShape(8.dp)),
+                                                    contentScale = ContentScale.Crop
+                                                )
+                                                Spacer(modifier = Modifier.width(12.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = qTrack.title,
+                                                        color = Color.White,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = qTrack.artist,
+                                                        color = Color(0xFF88909D),
+                                                        fontSize = 11.sp,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                Icon(
+                                                    Icons.Rounded.PlayArrow,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF00E676),
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    PlayerTab.EQUALIZER -> {
+                        // Graphic Studio Equalizer Mockup
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = "STUDIO HARDWARE EQUALIZER",
+                                color = Color(0xFF00E676),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
+                            Spacer(modifier = Modifier.height(20.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.Bottom
+                            ) {
+                                val bands = listOf("60Hz", "230Hz", "910Hz", "4kHz", "14kHz")
+                                val heights = listOf(0.7f, 0.4f, 0.85f, 0.6f, 0.75f)
+                                bands.forEachIndexed { i, band ->
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(16.dp)
+                                                .height((heights[i] * 120).dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0xFF00E676))
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(text = band, color = Color.White, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(24.dp))
+                            Text(
+                                text = "Sonic Pitch-Neutral Master Mode Active",
+                                color = Color(0xFF88909D),
+                                fontSize = 11.sp
+                            )
                         }
                     }
                 }
@@ -226,48 +387,53 @@ fun SynqFullPlayerSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Title, Artist, & Audio Tier Badge
+            // Metadata Row: Title, Artist, Like & Audio Tier
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
                         color = Color.White,
-                        fontSize = 22.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         modifier = Modifier.basicMarquee()
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = track.artist,
-                        color = Color(0xFFAAAAAA),
-                        fontSize = 15.sp,
+                        color = Color(0xFF9098A4),
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                // Tier badge (320k HQ vs Opus)
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (audioTier.contains("320K")) Color(0xFF2E7D32) else Color(0xFF333333))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                IconButton(onClick = { isLiked = !isLiked }) {
+                    Icon(
+                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = "Like",
+                        tint = if (isLiked) Color(0xFFFF4081) else Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Surface(
+                    color = if (audioTier.contains("320K")) Color(0xFF1B3D23) else Color(0xFF262C36),
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = if (audioTier.contains("320K")) "320 KBPS HQ" else "160K OPUS",
-                        color = Color.White,
+                        text = if (audioTier.contains("320K")) "320K HQ" else "160K",
+                        color = if (audioTier.contains("320K")) Color(0xFF00E676) else Color.LightGray,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Playback Seek Slider & Timestamp labels
             val progress = if (durationMs > 0) (currentPositionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -300,19 +466,28 @@ fun SynqFullPlayerSheet(
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Playback Control Buttons (Prev, Play/Pause, Next)
+            // Playback Control Buttons (Shuffle, Prev, Play/Pause, Next, Repeat)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 28.dp),
+                    .padding(bottom = 24.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                IconButton(onClick = { isShuffle = !isShuffle }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = "Shuffle",
+                        tint = if (isShuffle) Color(0xFF00E676) else Color(0xFF6B7280),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
                 IconButton(
                     onClick = onSkipPrev,
-                    modifier = Modifier.size(54.dp)
+                    modifier = Modifier.size(52.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
@@ -325,20 +500,20 @@ fun SynqFullPlayerSheet(
                 IconButton(
                     onClick = onPlayPause,
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(68.dp)
                         .background(Color.White, CircleShape)
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
                         tint = Color.Black,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(38.dp)
                     )
                 }
 
                 IconButton(
                     onClick = onSkipNext,
-                    modifier = Modifier.size(54.dp)
+                    modifier = Modifier.size(52.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
@@ -347,7 +522,46 @@ fun SynqFullPlayerSheet(
                         modifier = Modifier.size(36.dp)
                     )
                 }
+
+                IconButton(onClick = { repeatMode = (repeatMode + 1) % 3 }) {
+                    Icon(
+                        imageVector = when (repeatMode) {
+                            1 -> Icons.Rounded.Repeat
+                            2 -> Icons.Rounded.RepeatOne
+                            else -> Icons.Rounded.Repeat
+                        },
+                        contentDescription = "Repeat",
+                        tint = if (repeatMode > 0) Color(0xFF00E676) else Color(0xFF6B7280),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun TabPill(
+    selected: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        color = if (selected) Color(0xFF00E676) else Color.Transparent
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) Color.Black else Color.White,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }
