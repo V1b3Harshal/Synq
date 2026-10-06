@@ -24,7 +24,7 @@ object EdgeTimeCalibrator {
     /**
      * Calibrate clock using 4 successive SNTP samples
      */
-    suspend fun calibrate(edgeTimeEndpoint: String = "https://synq.live/api/v1/time"): Long = withContext(Dispatchers.IO) {
+    suspend fun calibrate(edgeTimeEndpoint: String = "https://synq-edge.anne2356.workers.dev/api/v1/time"): Long = withContext(Dispatchers.IO) {
         val offsets = mutableListOf<Long>()
 
         for (i in 0 until 4) {

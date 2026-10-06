@@ -29,7 +29,7 @@ class JamWebSocketClient(
     private val _connectionState = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
     val connectionState: SharedFlow<Boolean> = _connectionState.asSharedFlow()
 
-    fun connect(roomCode: String, userId: String, userName: String, edgeBaseUrl: String = "wss://synq.live") {
+    fun connect(roomCode: String, userId: String, userName: String, edgeBaseUrl: String = "wss://synq-edge.anne2356.workers.dev") {
         val url = "$edgeBaseUrl/api/v1/rooms/$roomCode/ws?userId=$userId&userName=$userName"
         val request = Request.Builder().url(url).build()
 
