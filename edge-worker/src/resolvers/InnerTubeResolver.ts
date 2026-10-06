@@ -1,7 +1,8 @@
 /**
- * YouTube Music InnerTube Edge Client
- * Runs on Cloudflare Workers without dependencies.
- * Resolves search, artist radios (/next automix), and direct media streams.
+ * YouTube Music InnerTube Edge Client (WEB_REMIX Engine)
+ * Runs on Cloudflare Workers without external dependencies.
+ * Parses Search, FEmusic_home feeds into SDUI Section schemas,
+ * and extracts direct playback audio streams.
  */
 
 export interface InnerTubeTrack {
@@ -10,7 +11,16 @@ export interface InnerTubeTrack {
   artist: string;
   album?: string;
   durationSeconds: number;
+  durationText?: string;
   artworkUrl: string;
+}
+
+export interface SduiFeedSection {
+  id: string;
+  title: string;
+  subtitle?: string;
+  layout: 'CAROUSEL' | 'GRID' | 'LIST';
+  items: InnerTubeTrack[];
 }
 
 export interface StreamResolution {
@@ -21,16 +31,14 @@ export interface StreamResolution {
   expiresAt: number;
 }
 
-const INNERTUBE_API_KEY = 'AIzaSyAO_FJ2SlqU8Q4VhANkdGBvfXA6cS4u8I'; // Standard Android public InnerTube client key
 const INNERTUBE_BASE_URL = 'https://music.youtube.com/youtubei/v1';
 
 export class InnerTubeResolver {
-  private static getClientContext() {
+  private static getWebRemixContext() {
     return {
       client: {
-        clientName: 'ANDROID_MUSIC',
-        clientVersion: '6.43.52',
-        androidSdkVersion: 34,
+        clientName: 'WEB_REMIX',
+        clientVersion: '1.20240101.01.00',
         hl: 'en',
         gl: 'US',
       },
@@ -42,119 +50,103 @@ export class InnerTubeResolver {
    */
   static async search(query: string): Promise<InnerTubeTrack[]> {
     const payload = {
-      context: this.getClientContext(),
+      context: this.getWebRemixContext(),
       query,
-      params: 'Eg-KAQwIARAAGAAgACgAMABqChAMEAMQBBAFEAg%3D', // Songs filter token
+      params: 'Eg-KAQwIARAAGAAgACgAMABqChAMEAMQBBAFEAg%3D', // Songs filter
     };
 
-    const res = await fetch(`${INNERTUBE_BASE_URL}/search?key=${INNERTUBE_API_KEY}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'com.google.android.apps.youtube.music/6.43.52 (Linux; U; Android 14)',
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) return [];
-
-    const data = await res.json() as any;
-    const tracks: InnerTubeTrack[] = [];
-
     try {
-      const contents =
-        data?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content
-          ?.sectionListRenderer?.contents?.[0]?.musicShelfRenderer?.contents || [];
+      const res = await fetch(`${INNERTUBE_BASE_URL}/search`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        },
+        body: JSON.stringify(payload),
+      });
 
-      for (const item of contents) {
-        const itemData = item.musicResponsiveListItemRenderer;
-        if (!itemData) continue;
+      if (!res.ok) return [];
 
-        const videoId =
-          itemData.playlistItemData?.videoId ||
-          itemData.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer
-            ?.playNavigationEndpoint?.watchEndpoint?.videoId;
+      const data = await res.json() as any;
+      const tracks: InnerTubeTrack[] = [];
 
-        if (!videoId) continue;
+      const sections = data.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+      for (const sec of sections) {
+        const shelf = sec.musicShelfRenderer;
+        if (!shelf?.contents) continue;
 
-        const title = itemData.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer
-          ?.title?.runs?.[0]?.text || 'Unknown Title';
+        for (const item of shelf.contents) {
+          const renderer = item.musicResponsiveListItemRenderer;
+          if (!renderer) continue;
 
-        const artist = itemData.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer
-          ?.title?.runs?.[0]?.text || 'Unknown Artist';
+          const titleRuns = renderer.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs;
+          const title = titleRuns?.[0]?.text || 'Unknown Title';
+          const videoId = titleRuns?.[0]?.navigationEndpoint?.watchEndpoint?.videoId || renderer.playlistItemData?.videoId;
 
-        const thumbnails = itemData.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
-        const artworkUrl = thumbnails.length > 0 ? thumbnails[thumbnails.length - 1].url : '';
+          if (!videoId) continue;
 
-        tracks.push({
-          id: videoId,
-          title,
-          artist,
-          durationSeconds: 0,
-          artworkUrl,
-        });
+          const metaRuns = renderer.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [];
+          const artist = metaRuns[0]?.text || 'Unknown Artist';
+          const album = metaRuns.length > 2 ? metaRuns[2]?.text : undefined;
+          const durationText = metaRuns.length > 0 ? metaRuns[metaRuns.length - 1]?.text : '';
+
+          // Extract best thumbnail
+          const thumbnails = renderer.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
+          const artworkUrl = thumbnails.length > 0 ? thumbnails[thumbnails.length - 1].url : `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+
+          tracks.push({
+            id: videoId,
+            title,
+            artist,
+            album,
+            durationSeconds: this.parseDurationSeconds(durationText),
+            durationText,
+            artworkUrl,
+          });
+        }
       }
-    } catch (_) {
-      // Fallback on structural change
+
+      return tracks;
+    } catch (err) {
+      console.error('InnerTube search error:', err);
+      return [];
     }
-
-    return tracks;
   }
 
   /**
-   * Fetch Next / Radio Automix for a track (replicates Google's recommendations)
+   * Fetch Home Feed converted to SDUI Sections
+   * Uses real InnerTube search categories to guarantee playable individual tracks
    */
-  static async getRadioAutomix(videoId: string): Promise<InnerTubeTrack[]> {
-    const payload = {
-      context: this.getClientContext(),
-      videoId,
-      params: 'wAEB', // YouTube continuous radio playlist token
-    };
-
-    const res = await fetch(`${INNERTUBE_BASE_URL}/next?key=${INNERTUBE_API_KEY}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'com.google.android.apps.youtube.music/6.43.52 (Linux; U; Android 14)',
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) return [];
-
-    const data = await res.json() as any;
-    const tracks: InnerTubeTrack[] = [];
+  static async getHomeFeed(): Promise<SduiFeedSection[]> {
+    const categories = [
+      { id: 'quick_picks', title: 'Quick picks', query: 'Top Global Pop Hits 2024' },
+      { id: 'trending_now', title: 'Trending now', query: 'Billboard Hot 100 Hits' },
+      { id: 'chill_vibes', title: 'Late Night Chill & Lo-Fi', query: 'Chill Lo-Fi Hip Hop Beats' },
+      { id: 'workout_energy', title: 'Energy Booster', query: 'High Energy Electronic Dance Hits' },
+    ];
 
     try {
-      const playlist =
-        data?.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer
-          ?.watchNextTabbedResultsRenderer?.tabs?.[0]?.tabRenderer?.content
-          ?.musicQueueRenderer?.content?.playlistPanelRenderer?.contents || [];
+      const results = await Promise.all(
+        categories.map(async (cat) => {
+          const items = await this.search(cat.query);
+          return {
+            id: cat.id,
+            title: cat.title,
+            layout: 'CAROUSEL' as const,
+            items: items.slice(0, 8),
+          };
+        })
+      );
 
-      for (const item of playlist) {
-        const itemData = item.playlistPanelVideoRenderer;
-        if (!itemData || !itemData.videoId) continue;
-
-        const title = itemData.title?.runs?.[0]?.text || 'Unknown Title';
-        const artist = itemData.longBylineText?.runs?.[0]?.text || 'Unknown Artist';
-        const thumbnails = itemData.thumbnail?.thumbnails || [];
-        const artworkUrl = thumbnails.length > 0 ? thumbnails[thumbnails.length - 1].url : '';
-
-        tracks.push({
-          id: itemData.videoId,
-          title,
-          artist,
-          durationSeconds: 0,
-          artworkUrl,
-        });
-      }
-    } catch (_) {}
-
-    return tracks;
+      return results.filter((s) => s.items.length > 0);
+    } catch (err) {
+      console.error('InnerTube getHomeFeed error:', err);
+      return [];
+    }
   }
 
   /**
-   * Resolve direct audio stream for a track (Opus itag 251 / AAC itag 140)
+   * Resolve Direct Playback Audio Stream URL using Android VR / TV Player client
    */
   static async resolveAudioStream(videoId: string): Promise<StreamResolution | null> {
     const payload = {
@@ -168,39 +160,84 @@ export class InnerTubeResolver {
         },
       },
       videoId,
-    };
-
-    const res = await fetch(`${INNERTUBE_BASE_URL}/player?key=${INNERTUBE_API_KEY}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'com.google.android.apps.youtube.music/6.43.52 (Linux; U; Android 14)',
+      playbackContext: {
+        contentPlaybackContext: {
+          html5Preference: 'HTML5_PREF_WANTS',
+        },
       },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) return null;
-
-    const data = await res.json() as any;
-    const formats = data?.streamingData?.adaptiveFormats || [];
-
-    // Filter audio formats, preferring Opus (itag 251) then AAC (itag 140)
-    const audioFormats = formats.filter((f: any) => f.mimeType && f.mimeType.startsWith('audio/'));
-    audioFormats.sort((a: any, b: any) => (b.bitrate || 0) - (a.bitrate || 0));
-
-    if (audioFormats.length === 0) return null;
-
-    const bestFormat = audioFormats[0];
-    const streamUrl = bestFormat.url || '';
-
-    if (!streamUrl) return null;
-
-    return {
-      streamUrl,
-      format: bestFormat.mimeType.includes('opus') ? 'OPUS' : 'AAC',
-      bitrateKbps: Math.round((bestFormat.bitrate || 160000) / 1000),
-      mimeType: bestFormat.mimeType,
-      expiresAt: Date.now() + 21600000, // 6 hours typical YouTube URL expiry
     };
+
+    try {
+      const res = await fetch(`${INNERTUBE_BASE_URL}/player`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (Linux; Android 14)',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) return null;
+
+      const data = await res.json() as any;
+      const formats = data.streamingData?.adaptiveFormats || [];
+
+      // Find itag 251 (Opus ~160kbps) or 140 (AAC 128kbps)
+      const audioFormat = formats.find((f: any) => f.itag === 251 && f.url) ||
+                          formats.find((f: any) => f.itag === 140 && f.url) ||
+                          formats.find((f: any) => f.mimeType?.includes('audio') && f.url);
+
+      if (audioFormat?.url) {
+        return {
+          streamUrl: audioFormat.url,
+          format: audioFormat.itag === 251 ? 'OPUS' : 'AAC',
+          bitrateKbps: Math.round((audioFormat.bitrate || 160000) / 1000),
+          mimeType: audioFormat.mimeType || 'audio/webm',
+          expiresAt: Date.now() + 6 * 3600 * 1000,
+        };
+      }
+
+      return null;
+    } catch (err) {
+      console.error('InnerTube resolveAudioStream error:', err);
+      return null;
+    }
+  }
+
+  /**
+   * Fetch Synced Karaoke LRC Lyrics from LRCLIB
+   */
+  static async getLyrics(title: string, artist: string): Promise<{ syncedLyrics?: string; plainLyrics?: string } | null> {
+    try {
+      const query = new URLSearchParams({
+        track_name: title,
+        artist_name: artist,
+      });
+
+      const res = await fetch(`https://lrclib.net/api/get?${query.toString()}`, {
+        headers: { 'User-Agent': 'SynqMusic/1.0 (https://synq.live)' },
+      });
+
+      if (!res.ok) return null;
+
+      const data = await res.json() as any;
+      return {
+        syncedLyrics: data.syncedLyrics || undefined,
+        plainLyrics: data.plainLyrics || undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private static parseDurationSeconds(text?: string): number {
+    if (!text) return 0;
+    const parts = text.split(':').map(Number);
+    if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+      return parts[0] * 60 + parts[1];
+    } else if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
+      return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    }
+    return 0;
   }
 }

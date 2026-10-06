@@ -8,6 +8,7 @@ node_modules/
 dist/
 .wrangler/
 .wrangler_home/
+.wrangler_config/
 .pnpm-store/
 .npm-cache/
 npm-debug.log*
@@ -17,6 +18,9 @@ yarn-error.log*
 # Android / Gradle
 .gradle/
 .gradle_home/
+.android_home/
+.kotlin/
+*.png
 build/
 app/build/
 *.iml

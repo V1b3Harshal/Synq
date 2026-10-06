@@ -136,29 +136,20 @@ app.post('/api/v1/auth/google', async (c) => {
 });
 
 // Server-Driven UI (SDUI) Home Screen Feed
-app.get('/api/v1/feed/home', (c) => {
-  return c.json({
-    sections: [
-      {
-        id: 'quick_picks',
-        title: 'Quick picks',
-        type: 'CAROUSEL_COMPACT',
-        items: [],
-      },
-      {
-        id: 'trending_now',
-        title: 'Trending now',
-        type: 'GRID_HERO',
-        items: [],
-      },
-      {
-        id: 'collaborative_jams',
-        title: 'Active Jam Rooms',
-        type: 'BANNER_ACTION',
-        action: 'JOIN_JAM',
-      },
-    ],
-  });
+app.get('/api/v1/feed/home', async (c) => {
+  const sections = await InnerTubeResolver.getHomeFeed();
+  return c.json({ sections });
+});
+
+// Synced Karaoke Lyrics Endpoint (LRCLIB Integration)
+app.get('/api/v1/lyrics', async (c) => {
+  const title = c.req.query('title') || '';
+  const artist = c.req.query('artist') || '';
+  if (!title) return c.json({ error: 'Missing title' }, 400);
+
+  const lyrics = await InnerTubeResolver.getLyrics(title, artist);
+  if (!lyrics) return c.json({ error: 'Lyrics not found' }, 404);
+  return c.json(lyrics);
 });
 
 export default app;

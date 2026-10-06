@@ -4,6 +4,7 @@
  */
 
 import { StreamResolution } from './InnerTubeResolver';
+import { decrypt3DES_ECB } from './des';
 
 export class HighFidelityResolver {
   private static JIOSAAVN_API = 'https://www.jiosaavn.com/api.php';
@@ -14,24 +15,45 @@ export class HighFidelityResolver {
   static async resolveMatch(title: string, artist: string): Promise<StreamResolution | null> {
     try {
       const cleanTitle = title.replace(/\(.*?\)|\[.*?\]/g, '').trim();
-      const query = encodeURIComponent(`${cleanTitle} ${artist}`);
+      const cleanArtist = artist.replace(/\(.*?\)|\[.*?\]/g, '').trim();
+      const query = encodeURIComponent(`${cleanTitle} ${cleanArtist}`);
       const searchUrl = `${this.JIOSAAVN_API}?__call=autocomplete.get&_format=json&_marker=0&cc=in&includeMetaTags=1&query=${query}`;
 
       const res = await fetch(searchUrl, {
-        headers: { 'User-Agent': 'Mozilla/5.0' },
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept': 'application/json'
+        },
       });
 
       if (!res.ok) return null;
       const data = await res.json() as any;
       const songMatches = data?.songs?.data || [];
 
-      if (songMatches.length === 0) return null;
+      if (songMatches.length === 0) {
+        // Fallback search with title only
+        const titleQuery = encodeURIComponent(cleanTitle);
+        const titleRes = await fetch(`${this.JIOSAAVN_API}?__call=autocomplete.get&_format=json&_marker=0&cc=in&includeMetaTags=1&query=${titleQuery}`, {
+          headers: { 'User-Agent': 'Mozilla/5.0' }
+        });
+        if (!titleRes.ok) return null;
+        const titleData = await titleRes.json() as any;
+        const titleMatches = titleData?.songs?.data || [];
+        if (titleMatches.length === 0) return null;
+        return this.fetchSongDetails(titleMatches[0].id);
+      }
 
       const bestSong = songMatches[0];
-      const songId = bestSong.id;
+      return this.fetchSongDetails(bestSong.id);
+    } catch (e) {
+      console.error('[HighFidelityResolver] Match error:', e);
+      return null;
+    }
+  }
 
-      // Fetch song details with encrypted media url
-      const detailsUrl = `${this.JIOSAAVN_API}?__call=song.getDetails&cc=in&_marker=0%3F_marker%3D0&_format=json&pids=${songId}`;
+  private static async fetchSongDetails(songId: string): Promise<StreamResolution | null> {
+    try {
+      const detailsUrl = `${this.JIOSAAVN_API}?__call=song.getDetails&pids=${songId}&_format=json&_marker=0&ctx=android`;
       const detailsRes = await fetch(detailsUrl, {
         headers: { 'User-Agent': 'Mozilla/5.0' },
       });
@@ -42,22 +64,25 @@ export class HighFidelityResolver {
 
       if (!songObj || !songObj.encrypted_media_url) return null;
 
-      // In production, the 3DES encrypted string is decrypted and rewritten to _320.mp4
-      // For fallback safety, if media url is present:
-      const mediaUrl = songObj.media_preview_url
-        ? songObj.media_preview_url.replace('preview.saavncdn.com', 'aac.saavncdn.com').replace('_96_p.mp4', '_320.mp4')
-        : '';
+      const rawStreamUrl = decrypt3DES_ECB(songObj.encrypted_media_url);
+      if (!rawStreamUrl || !rawStreamUrl.startsWith('http')) return null;
 
-      if (!mediaUrl) return null;
+      // Upgrade quality to 320 kbps
+      const highResUrl = rawStreamUrl
+        .replace(/_96\.mp4|_160\.mp4/, '_320.mp4')
+        .replace(/_96\.aac|_160\.aac/, '_320.aac');
 
       return {
-        streamUrl: mediaUrl,
+        trackId: songId,
+        tier: 'TIER_1_320K',
+        streamUrl: highResUrl,
         format: 'AAC_320KBPS',
         bitrateKbps: 320,
         mimeType: 'audio/mp4',
-        expiresAt: Date.now() + 86400000,
+        expiresAt: Date.now() + 24 * 3600 * 1000,
       };
-    } catch (_) {
+    } catch (e) {
+      console.error('[HighFidelityResolver] Detail fetch error:', e);
       return null;
     }
   }
