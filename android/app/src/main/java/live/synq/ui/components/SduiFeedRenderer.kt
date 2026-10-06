@@ -1,5 +1,6 @@
 package live.synq.ui.components
 
+import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -7,11 +8,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -21,11 +25,13 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import live.synq.data.model.SduiSection
 import live.synq.data.model.SduiTrack
+import live.synq.ui.theme.YumaCanaryTokens
+import live.synq.ui.theme.yumaBouncyClick
+import live.synq.ui.theme.yumaGlassCard
 
 /**
- * Server-Driven UI (SDUI) Renderer
- * Translates dynamic server sections into native Jetpack Compose layouts.
- * Inspired by YouTube Elements & SimpMusic.
+ * YumaCanary SDUI Feed Renderer
+ * Renders Quick Picks, Carousels, and Recommendations with bouncy glass cards.
  */
 @Composable
 fun SduiFeedRenderer(
@@ -35,32 +41,32 @@ fun SduiFeedRenderer(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 100.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(28.dp)
     ) {
         items(sections, key = { it.id }) { section ->
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Section Header
+                // Section Title + Subtitle
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     Column {
                         Text(
                             text = section.title,
                             color = Color.White,
                             fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.5).sp
+                            fontWeight = FontWeight.Bold
                         )
-                        if (!section.subtitle.isNullOrBlank()) {
+                        if (!section.subtitle.isNullOrEmpty()) {
                             Text(
                                 text = section.subtitle,
-                                color = Color(0xFF9E9E9E),
-                                fontSize = 13.sp
+                                color = YumaCanaryTokens.TextSecondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(top = 2.dp)
                             )
                         }
                     }
@@ -68,32 +74,36 @@ fun SduiFeedRenderer(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Layout variant rendering
-                when (section.layout) {
-                    "CAROUSEL" -> {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp)
-                        ) {
-                            items(section.items, key = { it.id }) { track ->
-                                SduiTrackCard(
-                                    track = track,
-                                    onClick = { onTrackClick(track) }
-                                )
+                if (section.layout == "GRID" || section.layout == "QUICK_PICKS") {
+                    // 2-row horizontally scrolling grid
+                    val chunkedItems = section.items.chunked(2)
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp)
+                    ) {
+                        items(chunkedItems) { pair ->
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                pair.forEach { track ->
+                                    YumaGlassTrackRow(
+                                        track = track,
+                                        onClick = { onTrackClick(track) },
+                                        modifier = Modifier.width(300.dp)
+                                    )
+                                }
                             }
                         }
                     }
-                    else -> {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            section.items.forEach { track ->
-                                SduiTrackRowItem(
-                                    track = track,
-                                    onClick = { onTrackClick(track) }
-                                )
-                            }
+                } else {
+                    // Horizontal Carousel with Glass Cards
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp)
+                    ) {
+                        items(section.items, key = { it.id }) { track ->
+                            YumaGlassCardItem(
+                                track = track,
+                                onClick = { onTrackClick(track) }
+                            )
                         }
                     }
                 }
@@ -103,22 +113,26 @@ fun SduiFeedRenderer(
 }
 
 @Composable
-fun SduiTrackCard(
+fun YumaGlassCardItem(
     track: SduiTrack,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onClick: () -> Unit
 ) {
     Column(
-        modifier = modifier
-            .width(148.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onClick() }
+        modifier = Modifier
+            .width(145.dp)
+            .yumaBouncyClick(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
-                .size(148.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF20232A))
+                .size(145.dp)
+                .shadow(
+                    elevation = 14.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    ambientColor = Color.Black,
+                    spotColor = Color.Black
+                )
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFF1E232E))
         ) {
             AsyncImage(
                 model = track.artworkUrl,
@@ -134,13 +148,13 @@ fun SduiTrackCard(
             text = track.title,
             color = Color.White,
             fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = track.artist,
-            color = Color(0xFF888888),
+            color = YumaCanaryTokens.TextSecondary,
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -149,59 +163,51 @@ fun SduiTrackCard(
 }
 
 @Composable
-fun SduiTrackRowItem(
+fun YumaGlassTrackRow(
     track: SduiTrack,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable { onClick() }
-            .padding(vertical = 6.dp),
+            .yumaGlassCard(shape = RoundedCornerShape(14.dp))
+            .yumaBouncyClick(onClick = onClick)
+            .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
+        AsyncImage(
+            model = track.artworkUrl,
+            contentDescription = track.title,
+            contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF20232A))
-        ) {
-            AsyncImage(
-                model = track.artworkUrl,
-                contentDescription = track.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+                .size(50.dp)
+                .clip(RoundedCornerShape(10.dp))
+        )
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = track.title,
                 color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = track.artist,
-                color = Color(0xFF888888),
-                fontSize = 13.sp,
+                color = YumaCanaryTokens.TextSecondary,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
 
-        if (!track.durationText.isNullOrBlank()) {
-            Text(
-                text = track.durationText,
-                color = Color(0xFF666666),
-                fontSize = 12.sp
-            )
-        }
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = null,
+            tint = YumaCanaryTokens.BrandAccent,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }

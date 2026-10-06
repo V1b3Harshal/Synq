@@ -1,6 +1,7 @@
 package live.synq.ui.components
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -20,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -28,18 +30,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import live.synq.data.model.SduiTrack
+import live.synq.ui.theme.YumaCanaryTokens
+import live.synq.ui.theme.yumaBouncyClick
+import live.synq.ui.theme.yumaGlassCard
 
-data class LyricLine(
-    val timestampMs: Long,
-    val text: String
-)
-
-enum class PlayerTab {
-    ALBUM_ART,
+enum class YumaPlayerTab {
+    COVER,
     LYRICS,
     QUEUE,
     EQUALIZER
 }
+
+data class YumaLyricLine(
+    val timestampMs: Long,
+    val text: String
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,24 +64,24 @@ fun SynqFullPlayerSheet(
 ) {
     if (track == null) return
 
-    var activeTab by remember { mutableStateOf(PlayerTab.ALBUM_ART) }
+    var activeTab by remember { mutableStateOf(YumaPlayerTab.COVER) }
     var isLiked by remember { mutableStateOf(false) }
     var isShuffle by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableStateOf(0) } // 0: off, 1: all, 2: one
-    var showMoreMenu by remember { mutableStateOf(false) }
+    var showOptionsMenu by remember { mutableStateOf(false) }
 
-    // Mock karaoke lyrics parsed from track duration
+    // Mock karaoke lyrics
     val sampleLyrics = remember(track.id) {
         listOf(
-            LyricLine(0, "♫ (Intro Instrumental) ♫"),
-            LyricLine(4000, "I heard you're looking for a melody"),
-            LyricLine(8500, "Lost inside the city lights and frequencies"),
-            LyricLine(14000, "Every heartbeat syncs right with the bassline"),
-            LyricLine(19500, "No latency, we're streaming on the edge in time"),
-            LyricLine(25000, "Can you feel the rhythm taking over?"),
-            LyricLine(31000, "We're spinning in stereo, 320k sound"),
-            LyricLine(38000, "Higher fidelity than the world around"),
-            LyricLine(46000, "Never missing a beat, we are Synq'd as one")
+            YumaLyricLine(0, "♫ (Intro Instrumental) ♫"),
+            YumaLyricLine(4000, "I heard you're looking for a melody"),
+            YumaLyricLine(8500, "Lost inside the city lights and frequencies"),
+            YumaLyricLine(14000, "Every heartbeat syncs right with the bassline"),
+            YumaLyricLine(19500, "No latency, we're streaming on the edge in time"),
+            YumaLyricLine(25000, "Can you feel the rhythm taking over?"),
+            YumaLyricLine(31000, "We're spinning in stereo, 320k sound"),
+            YumaLyricLine(38000, "Higher fidelity than the world around"),
+            YumaLyricLine(46000, "Never missing a beat, we are Synq'd as one")
         )
     }
 
@@ -86,20 +91,21 @@ fun SynqFullPlayerSheet(
 
     val listState = rememberLazyListState()
     LaunchedEffect(currentLyricIndex, activeTab) {
-        if (activeTab == PlayerTab.LYRICS && currentLyricIndex >= 0) {
+        if (activeTab == YumaPlayerTab.LYRICS && currentLyricIndex >= 0) {
             listState.animateScrollToItem((currentLyricIndex - 2).coerceAtLeast(0))
         }
     }
 
+    // Yuma Fluid Background Canvas
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF1B263B),
-                        Color(0xFF0F1115),
-                        Color(0xFF07080A)
+                        YumaCanaryTokens.BackgroundTop,
+                        YumaCanaryTokens.BackgroundMid,
+                        YumaCanaryTokens.BackgroundBottom
                     )
                 )
             )
@@ -110,7 +116,7 @@ fun SynqFullPlayerSheet(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Navigation & Action Bar
+            // Header Top Bar: Down chevron, Center Glass Tab Capsule, Options
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -118,82 +124,75 @@ fun SynqFullPlayerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onDismiss) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .yumaGlassCard(shape = CircleShape)
+                        .yumaBouncyClick { onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Collapse",
+                        contentDescription = "Dismiss",
                         tint = Color.White,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
 
-                // Mode Selector Tabs (Cover, Lyrics, Queue, EQ)
-                Surface(
-                    color = Color(0x33FFFFFF),
-                    shape = RoundedCornerShape(20.dp)
+                // YumaCanary Floating Glass Tab Capsule
+                Row(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .yumaGlassCard(shape = RoundedCornerShape(22.dp))
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        TabPill(
-                            selected = activeTab == PlayerTab.ALBUM_ART,
-                            icon = Icons.Rounded.Album,
-                            onClick = { activeTab = PlayerTab.ALBUM_ART }
-                        )
-                        TabPill(
-                            selected = activeTab == PlayerTab.LYRICS,
-                            icon = Icons.Rounded.MicExternalOn,
-                            onClick = { activeTab = PlayerTab.LYRICS }
-                        )
-                        TabPill(
-                            selected = activeTab == PlayerTab.QUEUE,
-                            icon = Icons.Rounded.QueueMusic,
-                            onClick = { activeTab = PlayerTab.QUEUE }
-                        )
-                        TabPill(
-                            selected = activeTab == PlayerTab.EQUALIZER,
-                            icon = Icons.Rounded.Equalizer,
-                            onClick = { activeTab = PlayerTab.EQUALIZER }
-                        )
-                    }
+                    YumaPillTabItem(
+                        selected = activeTab == YumaPlayerTab.COVER,
+                        icon = Icons.Rounded.Album,
+                        label = "Art",
+                        onClick = { activeTab = YumaPlayerTab.COVER }
+                    )
+                    YumaPillTabItem(
+                        selected = activeTab == YumaPlayerTab.LYRICS,
+                        icon = Icons.Rounded.MicExternalOn,
+                        label = "Lyrics",
+                        onClick = { activeTab = YumaPlayerTab.LYRICS }
+                    )
+                    YumaPillTabItem(
+                        selected = activeTab == YumaPlayerTab.QUEUE,
+                        icon = Icons.Rounded.FormatListBulleted,
+                        label = "Queue",
+                        onClick = { activeTab = YumaPlayerTab.QUEUE }
+                    )
+                    YumaPillTabItem(
+                        selected = activeTab == YumaPlayerTab.EQUALIZER,
+                        icon = Icons.Rounded.Equalizer,
+                        label = "EQ",
+                        onClick = { activeTab = YumaPlayerTab.EQUALIZER }
+                    )
                 }
 
-                Box {
-                    IconButton(onClick = { showMoreMenu = !showMoreMenu }) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "More Options",
-                            tint = Color.White
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showMoreMenu,
-                        onDismissRequest = { showMoreMenu = false },
-                        modifier = Modifier.background(Color(0xFF1E232E))
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Audio: $audioTier", color = Color.White) },
-                            leadingIcon = { Icon(Icons.Rounded.HighQuality, null, tint = Color(0xFF00E676)) },
-                            onClick = { showMoreMenu = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Start Jam Room", color = Color.White) },
-                            leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, tint = Color(0xFF00E676)) },
-                            onClick = { showMoreMenu = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("View Artist", color = Color.White) },
-                            leadingIcon = { Icon(Icons.Rounded.Person, null, tint = Color.LightGray) },
-                            onClick = { showMoreMenu = false }
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .yumaGlassCard(shape = CircleShape)
+                        .yumaBouncyClick { showOptionsMenu = !showOptionsMenu },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Options",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Main Display Area based on activeTab
+            // Tab Content with Animated Content Transition
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -201,8 +200,8 @@ fun SynqFullPlayerSheet(
                 contentAlignment = Alignment.Center
             ) {
                 when (activeTab) {
-                    PlayerTab.ALBUM_ART -> {
-                        // High-res Album Art with Ambient Drop Shadow
+                    YumaPlayerTab.COVER -> {
+                        // Artwork with subtle breathing scale & Ambient Glow
                         Box(contentAlignment = Alignment.Center) {
                             AsyncImage(
                                 model = track.artworkUrl,
@@ -210,26 +209,25 @@ fun SynqFullPlayerSheet(
                                 modifier = Modifier
                                     .size(310.dp)
                                     .shadow(
-                                        elevation = 32.dp,
-                                        shape = RoundedCornerShape(24.dp),
-                                        ambientColor = Color(0xFF00E676),
-                                        spotColor = Color(0xFF00E676)
+                                        elevation = 36.dp,
+                                        shape = RoundedCornerShape(28.dp),
+                                        ambientColor = YumaCanaryTokens.BrandAccent,
+                                        spotColor = YumaCanaryTokens.BrandAccent
                                     )
-                                    .clip(RoundedCornerShape(24.dp)),
+                                    .clip(RoundedCornerShape(28.dp)),
                                 contentScale = ContentScale.Crop
                             )
                         }
                     }
 
-                    PlayerTab.LYRICS -> {
-                        // Velune-style Syllable Synced Karaoke Lyrics
+                    YumaPlayerTab.LYRICS -> {
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(18.dp)
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             itemsIndexed(sampleLyrics) { idx, lyric ->
                                 val isCurrent = idx == currentLyricIndex
@@ -237,33 +235,29 @@ fun SynqFullPlayerSheet(
 
                                 Text(
                                     text = lyric.text,
-                                    fontSize = if (isCurrent) 22.sp else 16.sp,
+                                    fontSize = if (isCurrent) 23.sp else 16.sp,
                                     fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Medium,
                                     color = when {
-                                        isCurrent -> Color(0xFF00E676)
-                                        isPast -> Color(0xFFE0E0E0)
-                                        else -> Color(0x55FFFFFF)
+                                        isCurrent -> YumaCanaryTokens.BrandAccent
+                                        isPast -> Color(0xFFE2E8F0)
+                                        else -> Color(0x44FFFFFF)
                                     },
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
                                         .clickable { onSeek(lyric.timestampMs) }
-                                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                                        .padding(horizontal = 14.dp, vertical = 6.dp)
                                 )
                             }
                         }
                     }
 
-                    PlayerTab.QUEUE -> {
-                        // Up Next / Interactive Queue List
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(vertical = 8.dp)
-                        ) {
+                    YumaPlayerTab.QUEUE -> {
+                        Column(modifier = Modifier.fillMaxSize()) {
                             Text(
-                                text = "UP NEXT IN QUEUE",
-                                color = Color(0xFF88909D),
+                                text = "NOW PLAYING & UP NEXT",
+                                color = YumaCanaryTokens.TextSecondary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp,
@@ -275,8 +269,8 @@ fun SynqFullPlayerSheet(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "Playing current track • Autoplay active",
-                                        color = Color(0xFF707884),
+                                        text = "Continuous Edge Radio active",
+                                        color = YumaCanaryTokens.TextTertiary,
                                         fontSize = 13.sp
                                     )
                                 }
@@ -286,49 +280,45 @@ fun SynqFullPlayerSheet(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     itemsIndexed(queue) { _, qTrack ->
-                                        Surface(
+                                        Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .clickable { onSelectQueueTrack(qTrack) },
-                                            color = Color(0x22FFFFFF)
+                                                .yumaGlassCard(shape = RoundedCornerShape(14.dp))
+                                                .yumaBouncyClick { onSelectQueueTrack(qTrack) }
+                                                .padding(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Row(
-                                                modifier = Modifier.padding(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                AsyncImage(
-                                                    model = qTrack.artworkUrl,
-                                                    contentDescription = null,
-                                                    modifier = Modifier
-                                                        .size(44.dp)
-                                                        .clip(RoundedCornerShape(8.dp)),
-                                                    contentScale = ContentScale.Crop
+                                            AsyncImage(
+                                                model = qTrack.artworkUrl,
+                                                contentDescription = null,
+                                                modifier = Modifier
+                                                    .size(46.dp)
+                                                    .clip(RoundedCornerShape(10.dp)),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = qTrack.title,
+                                                    color = Color.White,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
-                                                Spacer(modifier = Modifier.width(12.dp))
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = qTrack.title,
-                                                        color = Color.White,
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        text = qTrack.artist,
-                                                        color = Color(0xFF88909D),
-                                                        fontSize = 11.sp,
-                                                        maxLines = 1
-                                                    )
-                                                }
-                                                Icon(
-                                                    Icons.Rounded.PlayArrow,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFF00E676),
-                                                    modifier = Modifier.size(20.dp)
+                                                Text(
+                                                    text = qTrack.artist,
+                                                    color = YumaCanaryTokens.TextSecondary,
+                                                    fontSize = 12.sp,
+                                                    maxLines = 1
                                                 )
                                             }
+                                            Icon(
+                                                Icons.Rounded.PlayArrow,
+                                                contentDescription = null,
+                                                tint = YumaCanaryTokens.BrandAccent,
+                                                modifier = Modifier.size(22.dp)
+                                            )
                                         }
                                     }
                                 }
@@ -336,8 +326,7 @@ fun SynqFullPlayerSheet(
                         }
                     }
 
-                    PlayerTab.EQUALIZER -> {
-                        // Graphic Studio Equalizer Mockup
+                    YumaPlayerTab.EQUALIZER -> {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -346,28 +335,28 @@ fun SynqFullPlayerSheet(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = "STUDIO HARDWARE EQUALIZER",
-                                color = Color(0xFF00E676),
+                                text = "STUDIO MASTER EQUALIZER",
+                                color = YumaCanaryTokens.BrandAccent,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.sp
                             )
-                            Spacer(modifier = Modifier.height(20.dp))
+                            Spacer(modifier = Modifier.height(24.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.Bottom
                             ) {
                                 val bands = listOf("60Hz", "230Hz", "910Hz", "4kHz", "14kHz")
-                                val heights = listOf(0.7f, 0.4f, 0.85f, 0.6f, 0.75f)
+                                val heights = listOf(0.72f, 0.45f, 0.88f, 0.64f, 0.78f)
                                 bands.forEachIndexed { i, band ->
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Box(
                                             modifier = Modifier
-                                                .width(16.dp)
-                                                .height((heights[i] * 120).dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(Color(0xFF00E676))
+                                                .width(18.dp)
+                                                .height((heights[i] * 130).dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(YumaCanaryTokens.BrandAccent)
                                         )
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(text = band, color = Color.White, fontSize = 10.sp)
@@ -376,8 +365,8 @@ fun SynqFullPlayerSheet(
                             }
                             Spacer(modifier = Modifier.height(24.dp))
                             Text(
-                                text = "Sonic Pitch-Neutral Master Mode Active",
-                                color = Color(0xFF88909D),
+                                text = "Sonic Pitch-Neutral Dynamic Warping Enabled",
+                                color = YumaCanaryTokens.TextSecondary,
                                 fontSize = 11.sp
                             )
                         }
@@ -385,32 +374,40 @@ fun SynqFullPlayerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Metadata Row: Title, Artist, Like & Audio Tier
+            // Track Details Card (Glassmorphic)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .yumaGlassCard(shape = RoundedCornerShape(18.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
                         color = Color.White,
-                        fontSize = 20.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         modifier = Modifier.basicMarquee()
                     )
                     Text(
                         text = track.artist,
-                        color = Color(0xFF9098A4),
-                        fontSize = 14.sp,
+                        color = YumaCanaryTokens.TextSecondary,
+                        fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                IconButton(onClick = { isLiked = !isLiked }) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .yumaBouncyClick { isLiked = !isLiked },
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = "Like",
@@ -419,33 +416,34 @@ fun SynqFullPlayerSheet(
                     )
                 }
 
-                Surface(
-                    color = if (audioTier.contains("320K")) Color(0xFF1B3D23) else Color(0xFF262C36),
-                    shape = RoundedCornerShape(8.dp)
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (audioTier.contains("320K")) Color(0xFF1B3D23) else Color(0xFF262C36))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = if (audioTier.contains("320K")) "320K HQ" else "160K",
-                        color = if (audioTier.contains("320K")) Color(0xFF00E676) else Color.LightGray,
+                        color = if (audioTier.contains("320K")) YumaCanaryTokens.BrandAccent else Color.LightGray,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Playback Seek Slider & Timestamp labels
+            // Seek Scrubber
             val progress = if (durationMs > 0) (currentPositionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
             Slider(
                 value = progress,
-                onValueChange = { frac ->
-                    onSeek((frac * durationMs).toLong())
-                },
+                onValueChange = { frac -> onSeek((frac * durationMs).toLong()) },
                 colors = SliderDefaults.colors(
                     thumbColor = Color.White,
-                    activeTrackColor = Color(0xFF00E676),
-                    inactiveTrackColor = Color(0xFF2A2E35)
+                    activeTrackColor = YumaCanaryTokens.BrandAccent,
+                    inactiveTrackColor = Color(0xFF22262E)
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -456,19 +454,19 @@ fun SynqFullPlayerSheet(
             ) {
                 Text(
                     text = formatMs(currentPositionMs),
-                    color = Color(0xFF888888),
+                    color = YumaCanaryTokens.TextSecondary,
                     fontSize = 12.sp
                 )
                 Text(
                     text = formatMs(durationMs),
-                    color = Color(0xFF888888),
+                    color = YumaCanaryTokens.TextSecondary,
                     fontSize = 12.sp
                 )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Playback Control Buttons (Shuffle, Prev, Play/Pause, Next, Repeat)
+            // YumaCanary Capsule Controls (Bouncy spring icons)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -476,32 +474,44 @@ fun SynqFullPlayerSheet(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { isShuffle = !isShuffle }) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .yumaGlassCard(shape = CircleShape)
+                        .yumaBouncyClick { isShuffle = !isShuffle },
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Shuffle,
                         contentDescription = "Shuffle",
-                        tint = if (isShuffle) Color(0xFF00E676) else Color(0xFF6B7280),
-                        modifier = Modifier.size(24.dp)
+                        tint = if (isShuffle) YumaCanaryTokens.BrandAccent else YumaCanaryTokens.TextSecondary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
-                IconButton(
-                    onClick = onSkipPrev,
-                    modifier = Modifier.size(52.dp)
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .yumaGlassCard(shape = CircleShape)
+                        .yumaBouncyClick(onClick = onSkipPrev),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Previous",
                         tint = Color.White,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(32.dp)
                     )
                 }
 
-                IconButton(
-                    onClick = onPlayPause,
+                // Primary Play/Pause Button
+                Box(
                     modifier = Modifier
                         .size(68.dp)
-                        .background(Color.White, CircleShape)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .yumaBouncyClick(pressedScale = 0.88f, onClick = onPlayPause),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -511,19 +521,28 @@ fun SynqFullPlayerSheet(
                     )
                 }
 
-                IconButton(
-                    onClick = onSkipNext,
-                    modifier = Modifier.size(52.dp)
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .yumaGlassCard(shape = CircleShape)
+                        .yumaBouncyClick(onClick = onSkipNext),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Next",
                         tint = Color.White,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(32.dp)
                     )
                 }
 
-                IconButton(onClick = { repeatMode = (repeatMode + 1) % 3 }) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .yumaGlassCard(shape = CircleShape)
+                        .yumaBouncyClick { repeatMode = (repeatMode + 1) % 3 },
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = when (repeatMode) {
                             1 -> Icons.Rounded.Repeat
@@ -531,37 +550,77 @@ fun SynqFullPlayerSheet(
                             else -> Icons.Rounded.Repeat
                         },
                         contentDescription = "Repeat",
-                        tint = if (repeatMode > 0) Color(0xFF00E676) else Color(0xFF6B7280),
-                        modifier = Modifier.size(24.dp)
+                        tint = if (repeatMode > 0) YumaCanaryTokens.BrandAccent else YumaCanaryTokens.TextSecondary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
+        }
+
+        // Yuma Options Dropdown / Dialog
+        if (showOptionsMenu) {
+            AlertDialog(
+                onDismissRequest = { showOptionsMenu = false },
+                containerColor = Color(0xFF161A22),
+                shape = RoundedCornerShape(20.dp),
+                title = {
+                    Text("Track Settings", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Active Stream: $audioTier", color = YumaCanaryTokens.BrandAccent, fontSize = 13.sp)
+                        Text("Codec: 320 kbps AAC / 160 kbps Opus", color = YumaCanaryTokens.TextSecondary, fontSize = 12.sp)
+                        Text("Host: Cloudflare Workers Hibernation DO", color = YumaCanaryTokens.TextSecondary, fontSize = 12.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showOptionsMenu = false }) {
+                        Text("Close", color = YumaCanaryTokens.BrandAccent, fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
         }
     }
 }
 
 @Composable
-private fun TabPill(
+private fun YumaPillTabItem(
     selected: Boolean,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
     onClick: () -> Unit
 ) {
-    Surface(
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) YumaCanaryTokens.BrandAccent else Color.Transparent,
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "pillTabColor"
+    )
+
+    Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        color = if (selected) Color(0xFF00E676) else Color.Transparent
+            .height(34.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(bgColor)
+            .yumaBouncyClick(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = icon,
-                contentDescription = null,
+                contentDescription = label,
                 tint = if (selected) Color.Black else Color.White,
                 modifier = Modifier.size(16.dp)
             )
+            if (selected) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = label,
+                    color = Color.Black,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }

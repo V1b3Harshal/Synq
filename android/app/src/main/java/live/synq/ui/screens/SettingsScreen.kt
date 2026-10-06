@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -17,12 +18,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import live.synq.ui.theme.YumaCanaryTokens
+import live.synq.ui.theme.yumaBouncyClick
+import live.synq.ui.theme.yumaGlassCard
 
+/**
+ * YumaCanary Glassmorphic Settings Screen
+ * Complete settings suite with categorized spring expandable tiles.
+ */
 @Composable
 fun SettingsScreen(
     currentAudioTier: String,
@@ -30,12 +39,10 @@ fun SettingsScreen(
     edgeLatencyMs: Long,
     onReconnectEdge: () -> Unit
 ) {
-    var isCloudflareExpanded by remember { mutableStateOf(false) }
     var isAudioQualityExpanded by remember { mutableStateOf(false) }
-    var isJamSettingsExpanded by remember { mutableStateOf(false) }
+    var isCloudflareExpanded by remember { mutableStateOf(false) }
     var isCacheExpanded by remember { mutableStateOf(false) }
 
-    // Toggle states
     var pitchNeutralSpeedWarp by remember { mutableStateOf(true) }
     var autoFallbackTier2 by remember { mutableStateOf(true) }
     var backgroundPlayback by remember { mutableStateOf(true) }
@@ -44,14 +51,23 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0F1115))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        YumaCanaryTokens.BackgroundTop,
+                        YumaCanaryTokens.BackgroundMid,
+                        YumaCanaryTokens.BackgroundBottom
+                    )
+                )
+            )
+            .statusBarsPadding()
             .padding(horizontal = 16.dp)
     ) {
         // Top Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 24.dp, bottom = 16.dp),
+                .padding(top = 16.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -61,24 +77,22 @@ fun SettingsScreen(
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.weight(1f))
-            Surface(
-                color = Color(0xFF1B2028),
-                shape = RoundedCornerShape(20.dp)
+            Box(
+                modifier = Modifier
+                    .yumaGlassCard(shape = RoundedCornerShape(20.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF00E676))
+                            .clip(CircleShape)
+                            .background(YumaCanaryTokens.BrandAccent)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Edge: ${if (edgeLatencyMs > 0) "${edgeLatencyMs}ms" else "Online"}",
-                        color = Color(0xFF00E676),
+                        color = YumaCanaryTokens.BrandAccent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -91,19 +105,15 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(bottom = 120.dp)
         ) {
-            // Section 1: Audio Pipeline & Quality
+            // Audio Streaming Engine
             item {
-                SettingsSectionHeader("AUDIO STREAMING ENGINE")
-                SettingsCard {
-                    SettingsGroupItem(
+                YumaSectionTitle("AUDIO STREAMING ENGINE")
+                YumaGlassCardGroup {
+                    YumaSettingsGroupItem(
                         icon = Icons.Rounded.GraphicEq,
                         title = "Audio Stream Quality",
-                        subtitle = when (currentAudioTier) {
-                            "TIER_1_320K" -> "Tier 1: 320 kbps AAC (High-Fidelity Studio)"
-                            "TIER_2_OPUS_160K" -> "Tier 2: 160 kbps Opus (InnerTube Fast)"
-                            else -> "Auto Seamless Adaptation"
-                        },
-                        trailingText = if (currentAudioTier == "TIER_1_320K") "320k HQ" else "160k",
+                        subtitle = if (currentAudioTier.contains("320K")) "Tier 1: 320 kbps AAC (High-Fidelity Studio)" else "Tier 2: 160 kbps Opus (InnerTube Direct)",
+                        trailingBadge = if (currentAudioTier.contains("320K")) "320K HQ" else "160K",
                         onClick = { isAudioQualityExpanded = !isAudioQualityExpanded }
                     )
 
@@ -112,10 +122,10 @@ fun SettingsScreen(
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically()
                     ) {
-                        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-                            HorizontalDivider(color = Color(0xFF262C36), thickness = 0.5.dp)
-                            QualityOptionRow(
-                                label = "Tier 1: 320 kbps AAC / MP4 (JioSaavn HQ)",
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            HorizontalDivider(color = Color(0x1FFFFFFF), thickness = 0.5.dp)
+                            YumaOptionRow(
+                                title = "Tier 1: 320 kbps AAC / MP4 (JioSaavn HQ)",
                                 description = "Studio master bitrate decrypted on Cloudflare Edge",
                                 selected = currentAudioTier == "TIER_1_320K",
                                 onSelect = {
@@ -123,8 +133,8 @@ fun SettingsScreen(
                                     isAudioQualityExpanded = false
                                 }
                             )
-                            QualityOptionRow(
-                                label = "Tier 2: 160 kbps Opus (YouTube Direct)",
+                            YumaOptionRow(
+                                title = "Tier 2: 160 kbps Opus (YouTube Direct)",
                                 description = "Ultra-fast low-latency stream for mobile data",
                                 selected = currentAudioTier == "TIER_2_OPUS_160K",
                                 onSelect = {
@@ -135,19 +145,19 @@ fun SettingsScreen(
                         }
                     }
 
-                    HorizontalDivider(color = Color(0xFF262C36), thickness = 0.5.dp)
+                    HorizontalDivider(color = Color(0x1FFFFFFF), thickness = 0.5.dp)
 
-                    SettingsSwitchItem(
+                    YumaSettingsSwitchItem(
                         icon = Icons.Rounded.Speed,
                         title = "Sonic Pitch-Neutral Speed Warping",
-                        subtitle = "Smooth clock drift correction (0.98x - 1.02x) without audio pitch shifts",
+                        subtitle = "Smooth clock drift correction (0.98x - 1.02x) without pitch shifts",
                         checked = pitchNeutralSpeedWarp,
                         onCheckedChange = { pitchNeutralSpeedWarp = it }
                     )
 
-                    HorizontalDivider(color = Color(0xFF262C36), thickness = 0.5.dp)
+                    HorizontalDivider(color = Color(0x1FFFFFFF), thickness = 0.5.dp)
 
-                    SettingsSwitchItem(
+                    YumaSettingsSwitchItem(
                         icon = Icons.Rounded.Sync,
                         title = "Auto Multi-Source Fallback",
                         subtitle = "Seamlessly switch to Tier 2 Opus if 320kbps CDN times out",
@@ -157,15 +167,15 @@ fun SettingsScreen(
                 }
             }
 
-            // Section 2: Jam Session & Edge Synchronization
+            // Edge Jam Sync
             item {
-                SettingsSectionHeader("EDGE JAM SYNCHRONIZATION")
-                SettingsCard {
-                    SettingsGroupItem(
+                YumaSectionTitle("EDGE JAM SYNCHRONIZATION")
+                YumaGlassCardGroup {
+                    YumaSettingsGroupItem(
                         icon = Icons.Rounded.CloudSync,
                         title = "Edge Durable Object Cluster",
                         subtitle = "synq-edge.anne2356.workers.dev",
-                        trailingText = "Connected",
+                        trailingBadge = "Active",
                         onClick = { isCloudflareExpanded = !isCloudflareExpanded }
                     )
 
@@ -183,29 +193,31 @@ fun SettingsScreen(
                             )
                             Text(
                                 text = "Durable Object WebSocket Hibernation manages clock authority and broadcast dispatch with 0ms host wakeups.",
-                                color = Color(0xFF9098A4),
+                                color = YumaCanaryTokens.TextSecondary,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
                             )
-                            Button(
-                                onClick = onReconnectEdge,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF00E676),
-                                    contentColor = Color.Black
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(YumaCanaryTokens.BrandAccent)
+                                    .yumaBouncyClick(onClick = onReconnectEdge),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Recalibrate Edge SNTP Clock", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Recalibrate Edge SNTP Clock", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                }
                             }
                         }
                     }
 
-                    HorizontalDivider(color = Color(0xFF262C36), thickness = 0.5.dp)
+                    HorizontalDivider(color = Color(0x1FFFFFFF), thickness = 0.5.dp)
 
-                    SettingsSwitchItem(
+                    YumaSettingsSwitchItem(
                         icon = Icons.Rounded.PlayCircle,
                         title = "Persistent Background Playback",
                         subtitle = "Keep music playing when screen is locked via Media3 Service",
@@ -215,11 +227,11 @@ fun SettingsScreen(
                 }
             }
 
-            // Section 3: Lyrics & Karaoke
+            // Lyrics & Karaoke
             item {
-                SettingsSectionHeader("LYRICS & KARAOKE ENGINE")
-                SettingsCard {
-                    SettingsSwitchItem(
+                YumaSectionTitle("LYRICS & KARAOKE ENGINE")
+                YumaGlassCardGroup {
+                    YumaSettingsSwitchItem(
                         icon = Icons.Rounded.MicExternalOn,
                         title = "Velune Syllable Synced Karaoke",
                         subtitle = "Live LRC timestamp tracking with ambient artwork glow",
@@ -227,9 +239,9 @@ fun SettingsScreen(
                         onCheckedChange = {}
                     )
 
-                    HorizontalDivider(color = Color(0xFF262C36), thickness = 0.5.dp)
+                    HorizontalDivider(color = Color(0x1FFFFFFF), thickness = 0.5.dp)
 
-                    SettingsSwitchItem(
+                    YumaSettingsSwitchItem(
                         icon = Icons.Rounded.SurroundSound,
                         title = "Experimental Vocal Filter",
                         subtitle = "Center-channel vocal suppression for live karaoke mode",
@@ -239,15 +251,15 @@ fun SettingsScreen(
                 }
             }
 
-            // Section 4: Cache & Storage
+            // Cache & Storage
             item {
-                SettingsSectionHeader("STORAGE & CACHE")
-                SettingsCard {
-                    SettingsGroupItem(
+                YumaSectionTitle("STORAGE & CACHE")
+                YumaGlassCardGroup {
+                    YumaSettingsGroupItem(
                         icon = Icons.Rounded.Storage,
                         title = "Media & Artwork Cache",
                         subtitle = "24.6 MB stored / Auto-purges after 7 days",
-                        trailingText = "Clear",
+                        trailingBadge = "Clear",
                         onClick = { isCacheExpanded = !isCacheExpanded }
                     )
 
@@ -259,39 +271,41 @@ fun SettingsScreen(
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
                                 text = "ExoPlayer LRU Cache: 22.4 MB\nCoil Artwork Thumbnails: 2.2 MB",
-                                color = Color(0xFF9098A4),
+                                color = YumaCanaryTokens.TextSecondary,
                                 fontSize = 12.sp
                             )
                             Spacer(modifier = Modifier.height(10.dp))
-                            OutlinedButton(
-                                onClick = { isCacheExpanded = false },
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF5252))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0x33FF5252))
+                                    .yumaBouncyClick { isCacheExpanded = false }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
                             ) {
-                                Text("Purge Audio Cache", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Purge Audio Cache", color = Color(0xFFFF5252), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
             }
 
-            // Section 5: About & Build
+            // About Synq
             item {
-                SettingsSectionHeader("ABOUT SYNQ")
-                SettingsCard {
-                    SettingsGroupItem(
+                YumaSectionTitle("ABOUT SYNQ")
+                YumaGlassCardGroup {
+                    YumaSettingsGroupItem(
                         icon = Icons.Rounded.Info,
                         title = "Synq Architecture",
-                        subtitle = "Version 1.0.0 (Alpha Build) • Engine: Antigravity Edge",
-                        trailingText = "v1.0.0",
+                        subtitle = "Version 1.0.0 (Canary) • Engine: Antigravity Edge",
+                        trailingBadge = "v1.0.0",
                         onClick = {}
                     )
-                    HorizontalDivider(color = Color(0xFF262C36), thickness = 0.5.dp)
-                    SettingsGroupItem(
+                    HorizontalDivider(color = Color(0x1FFFFFFF), thickness = 0.5.dp)
+                    YumaSettingsGroupItem(
                         icon = Icons.Rounded.Code,
                         title = "GitHub Repository",
                         subtitle = "https://github.com/V1b3Harshal/Synq",
-                        trailingText = "GitHub",
+                        trailingBadge = "GitHub",
                         onClick = {}
                     )
                 }
@@ -301,10 +315,10 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSectionHeader(title: String) {
+private fun YumaSectionTitle(title: String) {
     Text(
         text = title,
-        color = Color(0xFF707884),
+        color = YumaCanaryTokens.TextSecondary,
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.sp,
@@ -313,78 +327,72 @@ private fun SettingsSectionHeader(title: String) {
 }
 
 @Composable
-private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF161A22),
-        tonalElevation = 1.dp
-    ) {
-        Column(content = content)
-    }
+private fun YumaGlassCardGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .yumaGlassCard(shape = RoundedCornerShape(18.dp)),
+        content = content
+    )
 }
 
 @Composable
-private fun SettingsGroupItem(
+private fun YumaSettingsGroupItem(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    trailingText: String? = null,
+    trailingBadge: String? = null,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .yumaBouncyClick(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            modifier = Modifier.size(36.dp),
-            shape = RoundedCornerShape(10.dp),
-            color = Color(0xFF1E232E)
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0x22FFFFFF)),
+            contentAlignment = Alignment.Center
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Color(0xFF00E676),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = YumaCanaryTokens.BrandAccent,
+                modifier = Modifier.size(20.dp)
+            )
         }
 
         Spacer(modifier = Modifier.width(14.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = subtitle,
-                color = Color(0xFF88909D),
-                fontSize = 12.sp,
-                maxLines = 2
-            )
+            Text(text = title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = subtitle, color = YumaCanaryTokens.TextSecondary, fontSize = 12.sp, maxLines = 2)
         }
 
-        if (trailingText != null) {
-            Text(
-                text = trailingText,
-                color = Color(0xFF00E676),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 8.dp)
-            )
+        if (trailingBadge != null) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x2000E676))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = trailingBadge,
+                    color = YumaCanaryTokens.BrandAccent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SettingsSwitchItem(
+private fun YumaSettingsSwitchItem(
     icon: ImageVector,
     title: String,
     subtitle: String,
@@ -397,36 +405,26 @@ private fun SettingsSwitchItem(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            modifier = Modifier.size(36.dp),
-            shape = RoundedCornerShape(10.dp),
-            color = Color(0xFF1E232E)
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0x22FFFFFF)),
+            contentAlignment = Alignment.Center
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Color(0xFF00E676),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = YumaCanaryTokens.BrandAccent,
+                modifier = Modifier.size(20.dp)
+            )
         }
 
         Spacer(modifier = Modifier.width(14.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = subtitle,
-                color = Color(0xFF88909D),
-                fontSize = 12.sp,
-                maxLines = 2
-            )
+            Text(text = title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = subtitle, color = YumaCanaryTokens.TextSecondary, fontSize = 12.sp, maxLines = 2)
         }
 
         Switch(
@@ -434,17 +432,17 @@ private fun SettingsSwitchItem(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.Black,
-                checkedTrackColor = Color(0xFF00E676),
-                uncheckedThumbColor = Color(0xFF888888),
-                uncheckedTrackColor = Color(0xFF262C36)
+                checkedTrackColor = YumaCanaryTokens.BrandAccent,
+                uncheckedThumbColor = Color.White,
+                uncheckedTrackColor = Color(0x33FFFFFF)
             )
         )
     }
 }
 
 @Composable
-private fun QualityOptionRow(
-    label: String,
+private fun YumaOptionRow(
+    title: String,
     description: String,
     selected: Boolean,
     onSelect: () -> Unit
@@ -452,7 +450,7 @@ private fun QualityOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onSelect)
             .padding(vertical = 10.dp, horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -461,21 +459,21 @@ private fun QualityOptionRow(
             selected = selected,
             onClick = onSelect,
             colors = RadioButtonDefaults.colors(
-                selectedColor = Color(0xFF00E676),
-                unselectedColor = Color(0xFF606670)
+                selectedColor = YumaCanaryTokens.BrandAccent,
+                unselectedColor = Color(0x44FFFFFF)
             )
         )
         Spacer(modifier = Modifier.width(8.dp))
         Column {
             Text(
-                text = label,
-                color = if (selected) Color(0xFF00E676) else Color.White,
+                text = title,
+                color = if (selected) YumaCanaryTokens.BrandAccent else Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = description,
-                color = Color(0xFF7E8694),
+                color = YumaCanaryTokens.TextSecondary,
                 fontSize = 11.sp
             )
         }
