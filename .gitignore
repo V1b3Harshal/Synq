@@ -15,6 +15,7 @@ yarn-error.log*
 
 # Android / Gradle
 .gradle/
+.gradle_home/
 build/
 app/build/
 *.iml
