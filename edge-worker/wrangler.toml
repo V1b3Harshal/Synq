@@ -1,0 +1,22 @@
+name = "synq-edge"
+main = "src/index.ts"
+compatibility_date = "2024-12-30"
+compatibility_flags = ["nodejs_compat"]
+
+[durable_objects]
+bindings = [
+  { name = "JAM_ROOM", class_name = "JamRoomDurableObject" }
+]
+
+[[migrations]]
+tag = "v1"
+new_classes = ["JamRoomDurableObject"]
+
+# Serverless SQLite for user profiles, listening history, and cloud playlists
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "synq-prod"
+# database_id = "your-d1-id-here"
+
+[vars]
+ENVIRONMENT = "development"
